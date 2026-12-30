@@ -2,24 +2,43 @@ import 'package:material_ui/material_ui.dart';
 import '../data/questions_database.dart';
 import '../l10n/app_strings.dart';
 import '../models/category_model.dart';
+import '../models/question_model.dart';
 import '../services/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_background.dart';
 import '../widgets/coin_badge.dart';
+import '../widgets/difficulty_selector.dart';
 import 'quiz_screen.dart';
 
-class CategoryScreen extends StatelessWidget {
+class CategoryScreen extends StatefulWidget {
   final AppState appState;
 
   const CategoryScreen({super.key, required this.appState});
 
+  @override
+  State<CategoryScreen> createState() => _CategoryScreenState();
+}
+
+class _CategoryScreenState extends State<CategoryScreen> {
+  late QuestionDifficulty _selectedDifficulty =
+      widget.appState.preferredDifficulty;
+
+  Future<void> _onDifficultyChanged(QuestionDifficulty difficulty) async {
+    setState(() => _selectedDifficulty = difficulty);
+    await widget.appState.setDifficulty(difficulty);
+  }
+
   void _startCategory(BuildContext context, QuizCategory category) {
-    final questions = QuestionsDatabase.getByCategory(category);
+    final questions = QuestionsDatabase.getByCategory(
+      category,
+      difficulty: _selectedDifficulty,
+    );
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => QuizScreen(
-          appState: appState,
+          appState: widget.appState,
           category: category,
+          difficulty: _selectedDifficulty,
           questions: questions,
           isDailyChallenge: false,
         ),
@@ -73,10 +92,20 @@ class CategoryScreen extends StatelessWidget {
                             style: Theme.of(context).textTheme.headlineSmall,
                           ),
                         ),
-                        CoinBadge(coins: appState.coins, compact: true),
+                        CoinBadge(coins: widget.appState.coins, compact: true),
                       ],
                     ),
                   ),
+
+                  // Difficulty Selector before starting
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+                    child: DifficultySelector(
+                      selected: _selectedDifficulty,
+                      onChanged: _onDifficultyChanged,
+                    ),
+                  ),
+
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Text(
@@ -84,7 +113,7 @@ class CategoryScreen extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
 
                   // Category cards list
                   Expanded(
@@ -94,10 +123,13 @@ class CategoryScreen extends StatelessWidget {
                       separatorBuilder: (_, _) => const SizedBox(height: 14),
                       itemBuilder: (context, index) {
                         final category = categories[index];
-                        final count =
-                            QuestionsDatabase.countForCategory(category);
+                        final count = QuestionsDatabase.countForCategory(
+                          category,
+                          difficulty: _selectedDifficulty,
+                        );
                         return _CategoryCard(
                           category: category,
+                          difficulty: _selectedDifficulty,
                           questionCount: count,
                           onTap: () => _startCategory(context, category),
                         );
@@ -116,11 +148,13 @@ class CategoryScreen extends StatelessWidget {
 
 class _CategoryCard extends StatelessWidget {
   final QuizCategory category;
+  final QuestionDifficulty difficulty;
   final int questionCount;
   final VoidCallback onTap;
 
   const _CategoryCard({
     required this.category,
+    required this.difficulty,
     required this.questionCount,
     required this.onTap,
   });
@@ -192,34 +226,69 @@ class _CategoryCard extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.first.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.help_outline_rounded,
-                            size: 14,
-                            color: colors.first,
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            '$questionCount ${s.questionsCount}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: colors.first,
-                            ),
+                          decoration: BoxDecoration(
+                            color: colors.first.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                        ],
-                      ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.help_outline_rounded,
+                                size: 14,
+                                color: colors.first,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                '$questionCount ${s.questionsCount}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.first,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: difficulty.color.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.timer_outlined,
+                                size: 13,
+                                color: difficulty.color,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${difficulty.timerSeconds.round()}${s.secondsShort}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: difficulty.color,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

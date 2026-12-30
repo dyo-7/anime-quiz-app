@@ -1,7 +1,9 @@
 import 'category_model.dart';
+import 'question_model.dart';
 
 class QuizResult {
   final QuizCategory category;
+  final QuestionDifficulty difficulty;
   final bool isDailyChallenge;
   final int totalQuestions;
   final int correctAnswers;
@@ -13,6 +15,7 @@ class QuizResult {
 
   const QuizResult({
     required this.category,
+    required this.difficulty,
     required this.isDailyChallenge,
     required this.totalQuestions,
     required this.correctAnswers,

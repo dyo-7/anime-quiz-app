@@ -2,9 +2,13 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 import '../models/category_model.dart';
 import '../models/question_model.dart';
+import 'questions_characters_extra.dart';
+import 'questions_famous_extra.dart';
+import 'questions_quotes_extra.dart';
 
-/// Internal ready-to-use database containing 20 diverse bilingual anime questions
-/// (7 Famous Anime, 7 Guess the Character, 6 Complete the Quote).
+/// Internal ready-to-use database containing 80 diverse bilingual anime questions
+/// (27 Famous Anime, 27 Guess the Character, 26 Complete the Quote),
+/// balanced across Easy (26), Medium (28), and Hard (26) difficulties.
 class QuestionsDatabase {
   QuestionsDatabase._();
 
@@ -478,33 +482,65 @@ class QuestionsDatabase {
       icon: Icons.access_time_filled_rounded,
       accentColor: Color(0xFF00E5FF),
     ),
+
+    // -------------------------------------------------------------------------
+    // 60 Additional Diverse Questions (q21–q80)
+    // -------------------------------------------------------------------------
+    ...extraFamousAnimeQuestions,
+    ...extraCharacterQuestions,
+    ...extraQuoteQuestions,
   ];
 
-  /// Returns questions filtered by category.
+  /// Returns questions filtered by category and optional difficulty.
   static List<AnimeQuestion> getByCategory(
     QuizCategory category, {
+    QuestionDifficulty? difficulty,
     bool shuffle = true,
   }) {
-    final list = category == QuizCategory.all
-        ? List<AnimeQuestion>.from(allQuestions)
-        : allQuestions.where((q) => q.category == category).toList();
+    final list = allQuestions.where((q) {
+      final matchesCategory =
+          category == QuizCategory.all || q.category == category;
+      final matchesDifficulty =
+          difficulty == null || q.difficulty == difficulty;
+      return matchesCategory && matchesDifficulty;
+    }).toList();
     if (shuffle) {
       list.shuffle(Random());
     }
     return list;
   }
 
-  /// Returns 5 deterministic questions for the Daily Challenge based on today's date.
-  static List<AnimeQuestion> getDailyChallengeQuestions() {
+  /// Returns 5 deterministic questions for the Daily Challenge based on today's date
+  /// (and optional difficulty filter).
+  static List<AnimeQuestion> getDailyChallengeQuestions({
+    QuestionDifficulty? difficulty,
+  }) {
     final now = DateTime.now();
-    final seed = now.year * 10000 + now.month * 100 + now.day;
-    final pool = List<AnimeQuestion>.from(allQuestions);
+    final seed = now.year * 10000 +
+        now.month * 100 +
+        now.day +
+        (difficulty?.index ?? 0) * 100000;
+    final pool = allQuestions
+        .where((q) => difficulty == null || q.difficulty == difficulty)
+        .toList();
     pool.shuffle(Random(seed));
     return pool.take(5).toList();
   }
 
-  static int countForCategory(QuizCategory category) {
-    if (category == QuizCategory.all) return allQuestions.length;
-    return allQuestions.where((q) => q.category == category).length;
+  static int countForCategory(
+    QuizCategory category, {
+    QuestionDifficulty? difficulty,
+  }) {
+    return allQuestions.where((q) {
+      final matchesCategory =
+          category == QuizCategory.all || q.category == category;
+      final matchesDifficulty =
+          difficulty == null || q.difficulty == difficulty;
+      return matchesCategory && matchesDifficulty;
+    }).length;
+  }
+
+  static int countForDifficulty(QuestionDifficulty difficulty) {
+    return allQuestions.where((q) => q.difficulty == difficulty).length;
   }
 }

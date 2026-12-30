@@ -18,6 +18,7 @@ import 'result_screen.dart';
 class QuizScreen extends StatefulWidget {
   final AppState appState;
   final QuizCategory category;
+  final QuestionDifficulty difficulty;
   final List<AnimeQuestion> questions;
   final bool isDailyChallenge;
 
@@ -25,6 +26,7 @@ class QuizScreen extends StatefulWidget {
     super.key,
     required this.appState,
     required this.category,
+    required this.difficulty,
     required this.questions,
     this.isDailyChallenge = false,
   });
@@ -34,13 +36,17 @@ class QuizScreen extends StatefulWidget {
 }
 
 class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
-  static const double _maxQuestionSeconds = 15.0;
   static const int _tickMs = 100;
+  static const Duration _autoNextDelay = Duration(seconds: 1);
+
+  double get _maxQuestionSeconds => widget.difficulty.timerSeconds;
+  int get _scoreMultiplier => widget.difficulty.scoreMultiplier;
 
   int _currentIndex = 0;
-  double _remainingSeconds = _maxQuestionSeconds;
+  late double _remainingSeconds = widget.difficulty.timerSeconds;
   Timer? _timer;
-  bool _isPausedForAd = false;
+  Timer? _autoNextTimer;
+  bool _isPausedForDialog = false;
 
   bool _answered = false;
   bool _timedOut = false;
@@ -55,6 +61,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
   int _maxStreak = 0;
   int _totalScore = 0;
   int _lastGainCoins = 0;
+  int _lastGainScore = 0;
 
   late final AnimationController _confettiController;
   late final AnimationController _shakeController;
@@ -66,6 +73,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _remainingSeconds = _maxQuestionSeconds;
     _confettiController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 950),
@@ -90,6 +98,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
   @override
   void dispose() {
     _timer?.cancel();
+    _autoNextTimer?.cancel();
     _confettiController.dispose();
     _shakeController.dispose();
     super.dispose();
@@ -98,7 +107,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
   void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(milliseconds: _tickMs), (timer) {
-      if (!mounted || _answered || _isPausedForAd) return;
+      if (!mounted || _answered || _isPausedForDialog) return;
       final next = _remainingSeconds - (_tickMs / 1000.0);
       if (next <= 0) {
         timer.cancel();
@@ -106,6 +115,14 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
       } else {
         setState(() => _remainingSeconds = next);
       }
+    });
+  }
+
+  void _scheduleAutoNext() {
+    _autoNextTimer?.cancel();
+    _autoNextTimer = Timer(_autoNextDelay, () {
+      if (!mounted || _isPausedForDialog) return;
+      _goToNextQuestion();
     });
   }
 
@@ -117,8 +134,10 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
       _selectedOptionIndex = null;
       _currentStreak = 0;
       _lastGainCoins = 0;
+      _lastGainScore = 0;
     });
     _shakeController.forward(from: 0);
+    _scheduleAutoNext();
   }
 
   void _selectAnswer(int index) {
@@ -139,7 +158,11 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
       gainedCoins =
           (_question.difficulty.baseCoins + speedBonus + streakBonus) *
               (widget.isDailyChallenge ? 2 : 1);
-      gainedScore = 100 + (_remainingSeconds.ceil() * 10) + (streakBonus * 5);
+
+      // Double earned points on Hard difficulty (10s timer)
+      gainedScore =
+          (100 + (_remainingSeconds.ceil() * 10) + (streakBonus * 5)) *
+              _scoreMultiplier;
 
       _earnedCoins += gainedCoins;
       _totalScore += gainedScore;
@@ -154,7 +177,11 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
       _timedOut = false;
       _selectedOptionIndex = index;
       _lastGainCoins = gainedCoins;
+      _lastGainScore = gainedScore;
     });
+
+    // Automatically move to the next question after 1 second
+    _scheduleAutoNext();
   }
 
   Future<void> _useFiftyFifty() async {
@@ -168,13 +195,13 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
       return;
     }
 
-    setState(() => _isPausedForAd = true);
+    setState(() => _isPausedForDialog = true);
     final earned = await AdService.showRewardedAd(
       context,
       rewardLabel: s.removeTwo,
     );
     if (!mounted) return;
-    setState(() => _isPausedForAd = false);
+    setState(() => _isPausedForDialog = false);
 
     if (earned) {
       final wrongIndices = [0, 1, 2, 3]
@@ -196,13 +223,13 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
       return;
     }
 
-    setState(() => _isPausedForAd = true);
+    setState(() => _isPausedForDialog = true);
     final earned = await AdService.showRewardedAd(
       context,
       rewardLabel: s.skipQuestion,
     );
     if (!mounted) return;
-    setState(() => _isPausedForAd = false);
+    setState(() => _isPausedForDialog = false);
 
     if (earned) {
       _skippedQuestions += 1;
@@ -216,12 +243,13 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        duration: const Duration(milliseconds: 1600),
+        duration: const Duration(milliseconds: 1400),
       ),
     );
   }
 
   Future<void> _goToNextQuestion() async {
+    _autoNextTimer?.cancel();
     if (_isLastQuestion) {
       _timer?.cancel();
       final dailyBonus = widget.isDailyChallenge &&
@@ -239,6 +267,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
       if (!mounted) return;
       final result = QuizResult(
         category: widget.category,
+        difficulty: widget.difficulty,
         isDailyChallenge: widget.isDailyChallenge,
         totalQuestions: widget.questions.length,
         correctAnswers: _correctAnswers,
@@ -268,13 +297,15 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
       _eliminatedOptions.clear();
       _usedFiftyFiftyOnQuestion = false;
       _lastGainCoins = 0;
+      _lastGainScore = 0;
     });
     _startTimer();
   }
 
   Future<bool> _confirmExit() async {
     final s = AppStrings.of(context);
-    setState(() => _isPausedForAd = true);
+    _autoNextTimer?.cancel();
+    setState(() => _isPausedForDialog = true);
     final shouldLeave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -297,7 +328,10 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
       ),
     );
     if (mounted && !(shouldLeave ?? false)) {
-      setState(() => _isPausedForAd = false);
+      setState(() => _isPausedForDialog = false);
+      if (_answered) {
+        _scheduleAutoNext();
+      }
     }
     return shouldLeave ?? false;
   }
@@ -326,6 +360,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
     final progress = (_currentIndex + 1) / widget.questions.length;
     final isCorrect =
         _answered && !_timedOut && _selectedOptionIndex == _question.correctIndex;
+    final isHardMode = widget.difficulty == QuestionDifficulty.hard;
 
     return PopScope(
       canPop: false,
@@ -350,7 +385,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                 Positioned.fill(
                   child: IgnorePointer(
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 280),
+                      duration: const Duration(milliseconds: 220),
                       decoration: BoxDecoration(
                         gradient: RadialGradient(
                           radius: 1.2,
@@ -359,7 +394,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                             (isCorrect
                                     ? AppColors.emeraldCorrect
                                     : AppColors.crimsonWrong)
-                                .withValues(alpha: 0.14),
+                                .withValues(alpha: 0.16),
                           ],
                         ),
                       ),
@@ -414,8 +449,10 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                         value: progress,
                                         minHeight: 7,
                                         backgroundColor: isDark
-                                            ? Colors.white.withValues(alpha: 0.1)
-                                            : Colors.black.withValues(alpha: 0.08),
+                                            ? Colors.white
+                                                .withValues(alpha: 0.1)
+                                            : Colors.black
+                                                .withValues(alpha: 0.08),
                                         valueColor:
                                             const AlwaysStoppedAnimation<Color>(
                                           AppColors.neonCyan,
@@ -486,6 +523,26 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                             ],
                                           ),
                                         )
+                                      else if (isHardMode)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            gradient: AppColors.dailyGradient,
+                                            borderRadius:
+                                                BorderRadius.circular(16),
+                                          ),
+                                          child: const Text(
+                                            '2x PTS',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                        )
                                       else if (widget.isDailyChallenge)
                                         Container(
                                           padding: const EdgeInsets.symmetric(
@@ -516,7 +573,8 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                       TimerRing(
                                         remainingSeconds: _remainingSeconds,
                                         totalSeconds: _maxQuestionSeconds,
-                                        isPaused: _isPausedForAd || _answered,
+                                        isPaused:
+                                            _isPausedForDialog || _answered,
                                       ),
                                       Container(
                                         padding: const EdgeInsets.symmetric(
@@ -524,19 +582,19 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                           vertical: 6,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: _question.difficulty.color
+                                          color: widget.difficulty.color
                                               .withValues(alpha: 0.16),
                                           borderRadius:
                                               BorderRadius.circular(16),
                                           border: Border.all(
-                                            color: _question.difficulty.color
+                                            color: widget.difficulty.color
                                                 .withValues(alpha: 0.5),
                                           ),
                                         ),
                                         child: Text(
-                                          _question.difficulty.label(s),
+                                          widget.difficulty.label(s),
                                           style: TextStyle(
-                                            color: _question.difficulty.color,
+                                            color: widget.difficulty.color,
                                             fontSize: 12,
                                             fontWeight: FontWeight.w800,
                                           ),
@@ -548,7 +606,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
 
                                   // Question Card
                                   AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 280),
+                                    duration: const Duration(milliseconds: 240),
                                     child: Container(
                                       key: ValueKey(_question.id),
                                       width: double.infinity,
@@ -648,17 +706,17 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                     const SizedBox(height: 11),
                                   ],
 
-                                  // Feedback Banner + Explanation + Next Button
+                                  // Auto-next Feedback Banner (1s transition)
                                   if (_answered) ...[
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: 4),
                                     Container(
-                                      padding: const EdgeInsets.all(16),
+                                      padding: const EdgeInsets.all(14),
                                       decoration: BoxDecoration(
                                         color: (isCorrect
                                                 ? AppColors.emeraldCorrect
                                                 : AppColors.crimsonWrong)
                                             .withValues(alpha: 0.14),
-                                        borderRadius: BorderRadius.circular(20),
+                                        borderRadius: BorderRadius.circular(18),
                                         border: Border.all(
                                           color: (isCorrect
                                                   ? AppColors.emeraldCorrect
@@ -683,7 +741,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                                 color: isCorrect
                                                     ? AppColors.emeraldCorrect
                                                     : AppColors.crimsonWrong,
-                                                size: 22,
+                                                size: 21,
                                               ),
                                               const SizedBox(width: 8),
                                               Expanded(
@@ -694,7 +752,7 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                                           ? s.timeUpTitle
                                                           : s.wrongTitle),
                                                   style: TextStyle(
-                                                    fontSize: 16,
+                                                    fontSize: 15.5,
                                                     fontWeight: FontWeight.w900,
                                                     color: isCorrect
                                                         ? AppColors
@@ -708,8 +766,8 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                                 Container(
                                                   padding: const EdgeInsets
                                                       .symmetric(
-                                                    horizontal: 10,
-                                                    vertical: 4,
+                                                    horizontal: 9,
+                                                    vertical: 3,
                                                   ),
                                                   decoration: BoxDecoration(
                                                     gradient:
@@ -719,9 +777,9 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                                             14),
                                                   ),
                                                   child: Text(
-                                                    '+$_lastGainCoins',
+                                                    '+$_lastGainScore ${s.points} • +$_lastGainCoins',
                                                     style: const TextStyle(
-                                                      fontSize: 12.5,
+                                                      fontSize: 11.5,
                                                       fontWeight:
                                                           FontWeight.w900,
                                                       color: Color(0xFF2B1C00),
@@ -731,53 +789,41 @@ class _QuizScreenState extends State<QuizScreen> with TickerProviderStateMixin {
                                             ],
                                           ),
                                           const SizedBox(height: 8),
+                                          TweenAnimationBuilder<double>(
+                                            key: ValueKey('auto_${_question.id}'),
+                                            tween: Tween(begin: 1.0, end: 0.0),
+                                            duration: _autoNextDelay,
+                                            builder: (context, value, _) {
+                                              return ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                child: LinearProgressIndicator(
+                                                  value: value,
+                                                  minHeight: 4,
+                                                  backgroundColor: Colors.white
+                                                      .withValues(alpha: 0.12),
+                                                  valueColor:
+                                                      AlwaysStoppedAnimation<
+                                                          Color>(
+                                                    isCorrect
+                                                        ? AppColors
+                                                            .emeraldCorrect
+                                                        : AppColors
+                                                            .crimsonWrong,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                          const SizedBox(height: 5),
                                           Text(
-                                            _question.explanation(isArabic),
+                                            s.autoNextHint,
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .bodyMedium
-                                                ?.copyWith(
-                                                  color: isDark
-                                                      ? AppColors
-                                                          .textDarkPrimary
-                                                          .withValues(
-                                                              alpha: 0.9)
-                                                      : AppColors
-                                                          .textLightPrimary,
-                                                ),
+                                                ?.copyWith(fontSize: 11.5),
                                           ),
                                         ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 14),
-                                    SizedBox(
-                                      height: 52,
-                                      child: ElevatedButton.icon(
-                                        onPressed: _goToNextQuestion,
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor:
-                                              AppColors.primaryViolet,
-                                          foregroundColor: Colors.white,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(18),
-                                          ),
-                                          elevation: 4,
-                                        ),
-                                        icon: Icon(
-                                          _isLastQuestion
-                                              ? Icons.emoji_events_rounded
-                                              : Icons.arrow_forward_rounded,
-                                        ),
-                                        label: Text(
-                                          _isLastQuestion
-                                              ? s.seeResults
-                                              : s.nextQuestion,
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
                                       ),
                                     ),
                                   ],

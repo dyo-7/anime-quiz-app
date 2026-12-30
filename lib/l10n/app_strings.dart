@@ -63,8 +63,8 @@ class AppStrings {
   );
   String get catAllTitle => _pick('تحدي شامل', 'Mixed Challenge');
   String get catAllSub => _pick(
-    'مزيج متنوع من جميع الأسئلة (20 سؤالاً)',
-    'All 20 diverse anime questions combined',
+    'مزيج متنوع من جميع الأسئلة (80 سؤالاً)',
+    'All 80 diverse anime questions combined',
   );
   String get catFamousTitle => _pick('أنميات شهيرة', 'Famous Anime');
   String get catFamousSub => _pick(
@@ -83,9 +83,18 @@ class AppStrings {
   );
 
   // Difficulty
+  String get chooseDifficulty => _pick('اختر مستوى الصعوبة', 'Choose Difficulty');
   String get easy => _pick('سهل', 'Easy');
   String get medium => _pick('متوسط', 'Medium');
   String get hard => _pick('صعب', 'Hard');
+  String get easyTimerDesc => _pick('20 ثانية للسؤال', '20s per question');
+  String get mediumTimerDesc => _pick('15 ثانية للسؤال', '15s per question');
+  String get hardTimerDesc => _pick('10 ثوانٍ • نقاط 2x', '10s • 2x points');
+  String get doublePointsBadge => _pick('نقاط مضاعفة 2x', '2x Points');
+  String get startRound => _pick('ابدأ الجولة', 'Start Round');
+  String get autoNextHint =>
+      _pick('انتقال تلقائي خلال ثانية...', 'Next question in 1s...');
+  String get difficultyAllLabel => _pick('جميع الأسئلة', 'All');
 
   // Gameplay
   String questionCounter(int current, int total) =>

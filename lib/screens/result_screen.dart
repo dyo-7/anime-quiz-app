@@ -33,13 +33,19 @@ class ResultScreen extends StatelessWidget {
 
   void _playAgain(BuildContext context) {
     final questions = result.isDailyChallenge
-        ? QuestionsDatabase.getDailyChallengeQuestions()
-        : QuestionsDatabase.getByCategory(result.category);
+        ? QuestionsDatabase.getDailyChallengeQuestions(
+            difficulty: result.difficulty,
+          )
+        : QuestionsDatabase.getByCategory(
+            result.category,
+            difficulty: result.difficulty,
+          );
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => QuizScreen(
           appState: appState,
           category: result.category,
+          difficulty: result.difficulty,
           questions: questions,
           isDailyChallenge: result.isDailyChallenge,
         ),

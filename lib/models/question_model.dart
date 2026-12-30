@@ -16,6 +16,17 @@ extension QuestionDifficultyExt on QuestionDifficulty {
     }
   }
 
+  String timerDesc(AppStrings s) {
+    switch (this) {
+      case QuestionDifficulty.easy:
+        return s.easyTimerDesc;
+      case QuestionDifficulty.medium:
+        return s.mediumTimerDesc;
+      case QuestionDifficulty.hard:
+        return s.hardTimerDesc;
+    }
+  }
+
   Color get color {
     switch (this) {
       case QuestionDifficulty.easy:
@@ -24,6 +35,39 @@ extension QuestionDifficultyExt on QuestionDifficulty {
         return const Color(0xFFFFD166);
       case QuestionDifficulty.hard:
         return const Color(0xFFFF4D8D);
+    }
+  }
+
+  double get timerSeconds {
+    switch (this) {
+      case QuestionDifficulty.easy:
+        return 20.0;
+      case QuestionDifficulty.medium:
+        return 15.0;
+      case QuestionDifficulty.hard:
+        return 10.0;
+    }
+  }
+
+  int get scoreMultiplier {
+    switch (this) {
+      case QuestionDifficulty.easy:
+        return 1;
+      case QuestionDifficulty.medium:
+        return 1;
+      case QuestionDifficulty.hard:
+        return 2;
+    }
+  }
+
+  IconData get icon {
+    switch (this) {
+      case QuestionDifficulty.easy:
+        return Icons.spa_rounded;
+      case QuestionDifficulty.medium:
+        return Icons.bolt_rounded;
+      case QuestionDifficulty.hard:
+        return Icons.local_fire_department_rounded;
     }
   }
 

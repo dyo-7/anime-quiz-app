@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/question_model.dart';
 
 /// Manages app-wide persistent state:
-/// language (AR/EN), theme mode (dark default), coins, best score, streak, and daily challenge status.
+/// language (AR/EN), theme mode (dark default), difficulty, coins, best score, streak, and daily challenge status.
 class AppState extends ChangeNotifier {
   static const _kLanguageKey = 'language_code';
   static const _kDarkModeKey = 'is_dark_mode';
+  static const _kDifficultyKey = 'preferred_difficulty';
   static const _kCoinsKey = 'coins_balance';
   static const _kBestScoreKey = 'best_score';
   static const _kTotalCorrectKey = 'total_correct';
@@ -16,6 +18,7 @@ class AppState extends ChangeNotifier {
 
   Locale _locale = const Locale('ar');
   bool _isDarkMode = true;
+  QuestionDifficulty _preferredDifficulty = QuestionDifficulty.medium;
   int _coins = 120;
   int _bestScore = 0;
   int _totalCorrect = 0;
@@ -25,6 +28,7 @@ class AppState extends ChangeNotifier {
   Locale get locale => _locale;
   bool get isArabic => _locale.languageCode == 'ar';
   bool get isDarkMode => _isDarkMode;
+  QuestionDifficulty get preferredDifficulty => _preferredDifficulty;
   int get coins => _coins;
   int get bestScore => _bestScore;
   int get totalCorrect => _totalCorrect;
@@ -45,6 +49,14 @@ class AppState extends ChangeNotifier {
         _locale = Locale(savedLang!);
       }
       _isDarkMode = _prefs?.getBool(_kDarkModeKey) ?? true;
+      final savedDiff = _prefs?.getString(_kDifficultyKey);
+      if (savedDiff == QuestionDifficulty.easy.name) {
+        _preferredDifficulty = QuestionDifficulty.easy;
+      } else if (savedDiff == QuestionDifficulty.hard.name) {
+        _preferredDifficulty = QuestionDifficulty.hard;
+      } else if (savedDiff == QuestionDifficulty.medium.name) {
+        _preferredDifficulty = QuestionDifficulty.medium;
+      }
       _coins = _prefs?.getInt(_kCoinsKey) ?? 120;
       _bestScore = _prefs?.getInt(_kBestScoreKey) ?? 0;
       _totalCorrect = _prefs?.getInt(_kTotalCorrectKey) ?? 0;
@@ -54,6 +66,13 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       // Gracefully keep defaults if platform storage is unavailable (e.g. tests).
     }
+  }
+
+  Future<void> setDifficulty(QuestionDifficulty difficulty) async {
+    if (_preferredDifficulty == difficulty) return;
+    _preferredDifficulty = difficulty;
+    notifyListeners();
+    await _prefs?.setString(_kDifficultyKey, difficulty.name);
   }
 
   Future<void> setLanguage(String code) async {

@@ -7,6 +7,7 @@ import '../services/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/animated_background.dart';
 import '../widgets/coin_badge.dart';
+import '../widgets/difficulty_selector.dart';
 import '../widgets/language_toggle.dart';
 import 'category_screen.dart';
 import 'quiz_screen.dart';
@@ -48,13 +49,25 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  void _startDailyChallenge(BuildContext context) {
-    final questions = QuestionsDatabase.getDailyChallengeQuestions();
+  Future<void> _startDailyChallenge(BuildContext context) async {
+    final s = AppStrings.of(context);
+    final difficulty = await showDifficultyPickerSheet(
+      context,
+      initialDifficulty: appState.preferredDifficulty,
+      title: s.dailyChallenge,
+    );
+    if (difficulty == null || !context.mounted) return;
+    await appState.setDifficulty(difficulty);
+    if (!context.mounted) return;
+    final questions = QuestionsDatabase.getDailyChallengeQuestions(
+      difficulty: difficulty,
+    );
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => QuizScreen(
           appState: appState,
           category: QuizCategory.all,
+          difficulty: difficulty,
           questions: questions,
           isDailyChallenge: true,
         ),
